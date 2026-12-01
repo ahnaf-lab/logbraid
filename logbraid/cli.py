@@ -62,6 +62,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         "time window, number keys toggle sources on/off, e exports the "
         "currently active sources to a plain log file, q quits",
     )
+    parser.add_argument(
+        "--follow",
+        action="store_true",
+        help="with --interactive, keep watching the given files for newly "
+        "appended lines and extend the braid live as they arrive",
+    )
     filter_group = parser.add_mutually_exclusive_group()
     filter_group.add_argument(
         "--only",
@@ -81,8 +87,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
+    if args.follow and not args.interactive:
+        parser.error("--follow requires --interactive")
+
     if args.interactive:
-        return run_interactive(args.logfiles)
+        return run_interactive(args.logfiles, follow=args.follow)
 
     events = parse_files(args.logfiles)
     events = _filter_events(events, only=args.only, exclude=args.exclude)

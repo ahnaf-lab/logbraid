@@ -24,12 +24,25 @@ plain Python class with no curses calls in it, so it is unit-tested
 directly; only the actual screen-painting loop needs a real terminal
 to run.
 
-This milestone adds the exporter: whatever subset of sources you've
+A fourth milestone added the exporter: whatever subset of sources you've
 currently filtered down to, merged and sorted, can be flattened back
 out into one plain unified log file that any other tool can read. In
 the curses browser this is bound to the `e` key; from the command line
 `--only`/`--exclude` apply the same source filtering without a
 terminal, and `--export` writes the result to a file.
+
+This milestone adds live tail mode: with `--interactive --follow`, the
+browser keeps watching the given files after the initial parse and
+extends the braid as new lines are appended, the same thing `tail -f`
+shows you but turned into new rows instead of raw text. The view stays
+pinned to the newest row as events arrive; scrolling back to read
+history pauses that pinning so you aren't yanked forward mid-read, and
+`f` (or End) jumps back to the end and resumes it. A line still being
+written (no trailing newline yet) is left for the next check rather
+than read half-finished, and a continuation line such as a stack trace
+folds into its parent event even if it arrives on a later check. This
+file-watching logic lives in its own module with no curses calls in
+it, so it is unit-tested directly against real temporary files.
 
 Recognized timestamp formats (matched at the start of each line):
 
@@ -72,6 +85,16 @@ for row in braid(events, width=80):
 
 # Flatten a (possibly filtered) event list back into one plain log file.
 export_to_file(events, "unified.log")
+
+# Follow the same files for newly appended lines after the initial parse.
+from logbraid import MultiTailer
+
+tailer = MultiTailer(["service-a.log", "service-b.log"], start_at_end=True)
+for tailed in tailer.poll():          # call again later, e.g. on a timer
+    tailed.event                      # the new (or amended) Event
+    tailed.is_amendment               # True for a continuation line that
+                                       # should replace the previous row
+                                       # for its source instead of adding one
 ```
 
 Or from the command line, to merge and print several log files in
@@ -106,7 +129,21 @@ Inside the browser:
   number and whether it is currently active.
 - `e` exports the currently active sources, merged and sorted, to
   `logbraid-export.log` in the current directory, as one plain log file.
+- `f` or End jumps to the newest row.
 - `q` quits.
+
+Add `--follow` to keep watching the files for newly appended lines
+after the initial parse, extending the braid live instead of showing a
+fixed snapshot:
+
+```sh
+python3 -m logbraid.cli service-a.log service-b.log --interactive --follow
+```
+
+While following, the view stays pinned to the newest row as new lines
+arrive; scrolling back with the arrow keys pauses that so you can read
+history undisturbed, and the status line shows `[tail: paused (f to
+resume)]` until you press `f` (or End) to jump back to the end.
 
 To filter and export from the command line without the interactive
 browser, use `--only` or `--exclude` with `--export`:

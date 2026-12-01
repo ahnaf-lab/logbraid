@@ -1,14 +1,15 @@
 import curses
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from logbraid.controller import TimelineController
 from logbraid.parser import Event
+from logbraid.tail import TailedEvent
 
 
 def _event(second: int, source: str) -> Event:
     return Event(
-        timestamp=datetime(2024, 1, 1, 0, 0, second, tzinfo=timezone.utc),
+        timestamp=datetime(2024, 1, 1, tzinfo=timezone.utc) + timedelta(seconds=second),
         source=source,
         message=f"{source} message {second}",
         line_no=second + 1,
@@ -127,6 +128,86 @@ class HandleKeyTests(unittest.TestCase):
         controller = TimelineController(_events())
         controller.handle_key(ord("2"))  # "b" is the 2nd sorted source
         self.assertNotIn("b", controller.active_sources)
+
+
+class IngestTests(unittest.TestCase):
+    def test_new_event_is_appended_as_a_row(self):
+        controller = TimelineController(_events(), window_size=5)
+        before = len(controller.rows(width=40))
+        new_event = _event(100, "a")
+        controller.ingest([TailedEvent(new_event, is_amendment=False)])
+        after = controller.rows(width=40)
+        self.assertEqual(len(after), before + 1)
+        self.assertIs(after[-1].event, new_event)
+
+    def test_amendment_replaces_the_last_event_for_its_source_in_place(self):
+        controller = TimelineController(_events(), window_size=5)
+        before = len(controller.rows(width=40))
+        base = _event(100, "a")
+        controller.ingest([TailedEvent(base, is_amendment=False)])
+        amended = Event(
+            timestamp=base.timestamp,
+            source=base.source,
+            message=base.message + "\nmore detail",
+            line_no=base.line_no,
+        )
+        controller.ingest([TailedEvent(amended, is_amendment=True)])
+        rows = controller.rows(width=40)
+        # The amendment updates the existing row rather than adding one.
+        self.assertEqual(len(rows), before + 1)
+        self.assertIn("more detail", rows[-1].event.message)
+
+    def test_ingest_from_an_unknown_source_adds_it_to_sources(self):
+        controller = TimelineController(_events())
+        self.assertNotIn("d", controller.sources)
+        controller.ingest([TailedEvent(_event(100, "d"), is_amendment=False)])
+        self.assertIn("d", controller.sources)
+        self.assertIn("d", controller.active_sources)
+
+    def test_ingest_returns_count_of_appended_rows_not_amendments(self):
+        controller = TimelineController(_events())
+        base = _event(100, "a")
+        appended = controller.ingest(
+            [
+                TailedEvent(base, is_amendment=False),
+                TailedEvent(
+                    Event(base.timestamp, base.source, base.message + "\nmore", base.line_no),
+                    is_amendment=True,
+                ),
+            ]
+        )
+        self.assertEqual(appended, 1)
+
+
+class FollowTailTests(unittest.TestCase):
+    def test_follow_tail_defaults_to_off(self):
+        controller = TimelineController(_events())
+        self.assertFalse(controller.follow_tail)
+
+    def test_follow_tail_pins_view_to_the_newest_row(self):
+        controller = TimelineController(_events(), window_size=5)
+        controller.follow_tail = True
+        controller.ingest([TailedEvent(_event(100, "a"), is_amendment=False)])
+        rows = controller.visible_rows(width=40)
+        self.assertIs(rows[-1].event, controller.events[-1])
+
+    def test_scrolling_backward_turns_off_follow_tail(self):
+        controller = TimelineController(_events(), window_size=5)
+        controller.follow_tail = True
+        controller.scroll(-1)
+        self.assertFalse(controller.follow_tail)
+
+    def test_scroll_to_end_turns_follow_tail_back_on(self):
+        controller = TimelineController(_events(), window_size=5)
+        controller.scroll(-1)
+        self.assertFalse(controller.follow_tail)
+        controller.scroll_to_end()
+        self.assertTrue(controller.follow_tail)
+
+    def test_end_key_resumes_follow(self):
+        controller = TimelineController(_events(), window_size=5)
+        controller.handle_key(curses.KEY_END)
+        self.assertTrue(controller.follow_tail)
 
 
 if __name__ == "__main__":
