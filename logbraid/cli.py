@@ -16,6 +16,7 @@ from typing import Sequence
 
 from .braid import braid
 from .parser import parse_files
+from .tui import run_interactive
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -35,7 +36,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         default=None,
         help="line width to render the braid at (default: current terminal width)",
     )
+    parser.add_argument(
+        "--interactive",
+        action="store_true",
+        help="launch an interactive curses browser: arrow keys scroll the "
+        "time window, number keys toggle sources on/off, q quits",
+    )
     args = parser.parse_args(argv)
+
+    if args.interactive:
+        return run_interactive(args.logfiles)
 
     events = parse_files(args.logfiles)
 

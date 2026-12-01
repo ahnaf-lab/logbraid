@@ -7,14 +7,21 @@ scrolling terminals at once.
 
 An earlier milestone built the log parser: it reads any number of log
 files, each possibly using a different timestamp format, and merges them
-into one sorted, source-tagged list of events. This milestone adds the
-braid renderer: it turns that event list into rows of colored "threads",
-one per source, that cross over each other as different sources take
-turns being the most recently active -- the visual braid the project is
-named after. Rendering is a pure function from events to plain data
-(characters plus abstract color ids), independent of any terminal, so it
-can be golden-tested; painting those colors onto an actual curses screen
-is left to a later milestone.
+into one sorted, source-tagged list of events. A second milestone added
+the braid renderer: it turns that event list into rows of colored
+"threads", one per source, that cross over each other as different
+sources take turns being the most recently active -- the visual braid
+the project is named after. Rendering is a pure function from events to
+plain data (characters plus abstract color ids), independent of any
+terminal, so it can be golden-tested.
+
+This milestone adds the interactive curses browser: arrow keys scroll
+the visible time window up and down the braided timeline, and number
+keys toggle individual sources on and off so you can isolate just the
+threads you care about. The key-press state machine (which sources are
+active, which rows are scrolled into view) lives in a plain Python
+class with no curses calls in it, so it is unit-tested directly; only
+the actual screen-painting loop needs a real terminal to run.
 
 Recognized timestamp formats (matched at the start of each line):
 
@@ -70,6 +77,23 @@ width):
 ```sh
 python3 -m logbraid.cli service-a.log service-b.log --braid
 ```
+
+Add `--interactive` instead to open the braid in a full-screen curses
+browser:
+
+```sh
+python3 -m logbraid.cli service-a.log service-b.log --interactive
+```
+
+Inside the browser:
+
+- Up / Down / Left / Right arrows scroll the visible time window one
+  row at a time; Page Up / Page Down scroll a full screen at a time;
+  Home jumps back to the start of the timeline.
+- Number keys `1`-`9` (and `0` for a tenth source) toggle that source's
+  thread on or off. The status line at the bottom lists each source's
+  number and whether it is currently active.
+- `q` quits.
 
 Run the test suite with:
 
