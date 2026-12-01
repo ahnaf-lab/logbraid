@@ -5,10 +5,16 @@ them into one unified timeline, rendered as braided colored threads, so you
 can toggle sources and scrub the time window instead of eyeballing five
 scrolling terminals at once.
 
-This milestone builds the log parser: it reads any number of log files,
-each possibly using a different timestamp format, and merges them into one
-sorted, source-tagged list of events. Later milestones add the curses-based
-braided timeline view on top of this.
+An earlier milestone built the log parser: it reads any number of log
+files, each possibly using a different timestamp format, and merges them
+into one sorted, source-tagged list of events. This milestone adds the
+braid renderer: it turns that event list into rows of colored "threads",
+one per source, that cross over each other as different sources take
+turns being the most recently active -- the visual braid the project is
+named after. Rendering is a pure function from events to plain data
+(characters plus abstract color ids), independent of any terminal, so it
+can be golden-tested; painting those colors onto an actual curses screen
+is left to a later milestone.
 
 Recognized timestamp formats (matched at the start of each line):
 
@@ -37,11 +43,17 @@ cd logbraid
 As a library:
 
 ```python
-from logbraid import parse_files
+from logbraid import parse_files, braid
 
 events = parse_files(["service-a.log", "service-b.log"])
 for event in events:
     print(event.timestamp.isoformat(), event.source, event.message)
+
+# Render the same events as braided colored threads, 80 columns wide.
+for row in braid(events, width=80):
+    print(row.plain_text)          # the row as plain text
+    for segment in row.segments:   # or walk its colored pieces yourself
+        ...  # segment.text, segment.color (an abstract palette id)
 ```
 
 Or from the command line, to merge and print several log files in
@@ -49,6 +61,14 @@ chronological order:
 
 ```sh
 python3 -m logbraid.cli service-a.log service-b.log
+```
+
+Add `--braid` to render the same timeline as braided threads instead
+(`--width` controls the line width; it defaults to the current terminal
+width):
+
+```sh
+python3 -m logbraid.cli service-a.log service-b.log --braid
 ```
 
 Run the test suite with:
