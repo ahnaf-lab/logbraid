@@ -15,13 +15,21 @@ the project is named after. Rendering is a pure function from events to
 plain data (characters plus abstract color ids), independent of any
 terminal, so it can be golden-tested.
 
-This milestone adds the interactive curses browser: arrow keys scroll
-the visible time window up and down the braided timeline, and number
-keys toggle individual sources on and off so you can isolate just the
-threads you care about. The key-press state machine (which sources are
-active, which rows are scrolled into view) lives in a plain Python
-class with no curses calls in it, so it is unit-tested directly; only
-the actual screen-painting loop needs a real terminal to run.
+A third milestone added the interactive curses browser: arrow keys
+scroll the visible time window up and down the braided timeline, and
+number keys toggle individual sources on and off so you can isolate
+just the threads you care about. The key-press state machine (which
+sources are active, which rows are scrolled into view) lives in a
+plain Python class with no curses calls in it, so it is unit-tested
+directly; only the actual screen-painting loop needs a real terminal
+to run.
+
+This milestone adds the exporter: whatever subset of sources you've
+currently filtered down to, merged and sorted, can be flattened back
+out into one plain unified log file that any other tool can read. In
+the curses browser this is bound to the `e` key; from the command line
+`--only`/`--exclude` apply the same source filtering without a
+terminal, and `--export` writes the result to a file.
 
 Recognized timestamp formats (matched at the start of each line):
 
@@ -50,7 +58,7 @@ cd logbraid
 As a library:
 
 ```python
-from logbraid import parse_files, braid
+from logbraid import parse_files, braid, export_to_file
 
 events = parse_files(["service-a.log", "service-b.log"])
 for event in events:
@@ -61,6 +69,9 @@ for row in braid(events, width=80):
     print(row.plain_text)          # the row as plain text
     for segment in row.segments:   # or walk its colored pieces yourself
         ...  # segment.text, segment.color (an abstract palette id)
+
+# Flatten a (possibly filtered) event list back into one plain log file.
+export_to_file(events, "unified.log")
 ```
 
 Or from the command line, to merge and print several log files in
@@ -93,7 +104,25 @@ Inside the browser:
 - Number keys `1`-`9` (and `0` for a tenth source) toggle that source's
   thread on or off. The status line at the bottom lists each source's
   number and whether it is currently active.
+- `e` exports the currently active sources, merged and sorted, to
+  `logbraid-export.log` in the current directory, as one plain log file.
 - `q` quits.
+
+To filter and export from the command line without the interactive
+browser, use `--only` or `--exclude` with `--export`:
+
+```sh
+# Keep just service-a's events and write them to one plain log file.
+python3 -m logbraid.cli service-a.log service-b.log --only service-a.log --export unified.log
+
+# Or drop a noisy source instead of naming the ones to keep.
+python3 -m logbraid.cli service-a.log service-b.log --exclude service-b.log --export unified.log
+```
+
+`--export` writes the merged (and, if given, filtered) timeline as one
+event per line, each in a normalized ISO 8601 timestamp regardless of
+the format it was originally written in, instead of printing it to the
+terminal.
 
 Run the test suite with:
 

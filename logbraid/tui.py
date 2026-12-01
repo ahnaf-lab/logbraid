@@ -22,6 +22,8 @@ from .parser import parse_files
 
 __all__ = ["run_interactive", "main"]
 
+_EXPORT_PATH = "logbraid-export.log"
+
 _PALETTE = [
     curses.COLOR_RED,
     curses.COLOR_GREEN,
@@ -56,10 +58,10 @@ def _status_line(controller: TimelineController) -> str:
         f"[{number}{'*' if source in controller.active_sources else ' '}]{source}"
         for number, source in enumerate(controller.sources, start=1)
     )
-    return f"arrows: scroll  1-9: toggle source  q: quit   {toggles}"
+    return f"arrows: scroll  1-9: toggle source  e: export  q: quit   {toggles}"
 
 
-def _draw(stdscr, controller: TimelineController) -> None:
+def _draw(stdscr, controller: TimelineController, message: str | None = None) -> None:
     height, width = stdscr.getmaxyx()
     controller.window_size = max(1, height - 1)
     stdscr.erase()
@@ -76,7 +78,8 @@ def _draw(stdscr, controller: TimelineController) -> None:
                 pass
             x += len(segment.text)
 
-    status = _status_line(controller)[: max(0, width - 1)]
+    status = (message if message is not None else _status_line(controller))
+    status = status[: max(0, width - 1)]
     try:
         stdscr.addstr(height - 1, 0, status, curses.A_REVERSE)
     except curses.error:
@@ -88,9 +91,15 @@ def _loop(stdscr, controller: TimelineController) -> None:
     curses.curs_set(0)
     _init_colors()
     stdscr.keypad(True)
+    message: str | None = None
     while True:
-        _draw(stdscr, controller)
+        _draw(stdscr, controller, message)
+        message = None
         key = stdscr.getch()
+        if key in (ord("e"), ord("E")):
+            count = controller.export(_EXPORT_PATH)
+            message = f"exported {count} events to {_EXPORT_PATH}"
+            continue
         if not controller.handle_key(key):
             break
 

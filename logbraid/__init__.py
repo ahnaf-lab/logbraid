@@ -2,6 +2,7 @@
 
 from .braid import BraidRow, Segment, assign_colors, braid
 from .controller import TimelineController
+from .exporter import export_events, export_to_file, format_event
 from .parser import Event, parse_file, parse_files, parse_line
 
 __all__ = [
@@ -14,4 +15,7 @@ __all__ = [
     "assign_colors",
     "braid",
     "TimelineController",
+    "format_event",
+    "export_events",
+    "export_to_file",
 ]

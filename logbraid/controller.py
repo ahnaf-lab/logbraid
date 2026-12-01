@@ -13,9 +13,11 @@ any function that requires an initialized terminal.
 from __future__ import annotations
 
 import curses
+from pathlib import Path
 from typing import Sequence
 
 from .braid import BraidRow, braid
+from .exporter import export_to_file
 from .parser import Event
 
 __all__ = ["TimelineController"]
@@ -42,6 +44,15 @@ class TimelineController:
     def rows(self, width: int) -> list[BraidRow]:
         """Every rendered row for the currently active sources."""
         return braid(self._filtered_events(), width)
+
+    def export(self, path: Path | str) -> int:
+        """Write the currently active (filtered) events, in their existing
+        chronological order, to ``path`` as one plain unified log file.
+
+        Returns the number of events written, so callers (e.g. the
+        status line in the curses browser) can report what happened.
+        """
+        return export_to_file(self._filtered_events(), path)
 
     def _max_scroll(self, total_rows: int) -> int:
         return max(0, total_rows - self.window_size)
